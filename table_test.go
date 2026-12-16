@@ -494,8 +494,7 @@ func TestSetMultilineWidth(t *testing.T) {
 	tbl := testTable(t)
 	// Set multiline width
 	if e := tbl.SetMultilineWidth(15); e != nil {
-		// The test fails if SetMultilineWidth returns a nil error
-		t.Error(tserr.NilExpected("SetMultilineWidth"))
+		t.Error(tserr.NilExpected(&tserr.NilExpectedArgs{Op: "SetMultilineWidth", Err: e}))
 	}
 }
 
@@ -516,10 +515,9 @@ func TestSetMultilineWrongColumn(t *testing.T) {
 func TestSetMultiline(t *testing.T) {
 	// Retrieve test table
 	tbl := testTable(t)
-	// Set multiline to a column which does not exist
+	// Enable multiline rendering for the Title column.
 	if e := tbl.SetMultiline("Title"); e != nil {
-		// The test fails if SetMultiline returns a nil error
-		t.Error(tserr.NilExpected("SetMultiline"))
+		t.Error(tserr.NilExpected(&tserr.NilExpectedArgs{Op: "SetMultiline", Err: e}))
 	}
 	// Evaluate test table
 	evalTable("SimpleGridMultiline", tbl, t)
@@ -535,10 +533,9 @@ func TestSetUuid(t *testing.T) {
 func TestSetMultilineLong(t *testing.T) {
 	// Retrieve test table
 	tbl := testMultilineTable(t)
-	// Set multiline to a column which does not exist
+	// Enable multiline rendering for the Quote column.
 	if e := tbl.SetMultiline("Quote"); e != nil {
-		// The test fails if SetMultiline returns a nil error
-		t.Error(tserr.NilExpected("SetMultiline"))
+		t.Error(tserr.NilExpected(&tserr.NilExpectedArgs{Op: "SetMultiline", Err: e}))
 	}
 	// Evaluate test table
 	evalTable("SimpleGridMultilineLong", tbl, t)
