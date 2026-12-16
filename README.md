@@ -1,61 +1,103 @@
 # tstable
 
-Go package for tables with a simple API
+Render plain-text tables with configurable borders, padding, and column wrapping.
 
-[![PkgGoDev](https://pkg.go.dev/badge/mod/github.com/thorsphere/tstable)](https://pkg.go.dev/mod/github.com/thorsphere/tstable)
+[![Go reference](https://pkg.go.dev/badge/github.com/thorsphere/tstable.svg)](https://pkg.go.dev/github.com/thorsphere/tstable)
 ![GitHub go.mod Go version](https://img.shields.io/github/go-mod/go-version/thorsphere/tstable)
 ![GitHub release (latest by date)](https://img.shields.io/github/v/release/thorsphere/tstable)
 ![GitHub Top Language](https://img.shields.io/github/languages/top/thorsphere/tstable)
 [![CodeFactor](https://www.codefactor.io/repository/github/thorsphere/tstable/badge)](https://www.codefactor.io/repository/github/thorsphere/tstable)
 ![OSS Lifecycle](https://img.shields.io/osslifecycle/thorsphere/tstable)
 
-The Go package `tstable` provides a simple interface for generating customizable ASCII tables. Initialize a table using `New` with a slice of header strings, and append data using `AddRow`. The visual output can be configured by modifying padding (`SetPadding`) and borders (`SetGrid`) using either built-in presets or a custom `Grid` configuration. Specific columns can be configured for multi-line text wrapping using `SetMultiline` and the maximum width for wrapped lines can be set with `SetMultilineWidth`. Horizontal separator lines can be inserted between rows using `AddSeparator`. Tables are not sorted by default, which can be overridden via `SortBy`. The final text representation is generated using `Print` or `String()`.
+`tstable` draws Unicode borders by default. Choose a built-in grid, define your
+own ASCII or Unicode grid, or omit grid characters. Keep rows in insertion order,
+group them with separators, or sort them by column.
 
-- **Simple**: Without configuration, just function calls
-- **Easy to use**: Just define the header of a table and add rows
-- **Multiline support**: Configure columns for automatic text wrapping
-- **Separator lines**: Insert horizontal lines between groups of rows
-- **Tested**: Unit tests with high code coverage.
-- **Dependencies**: Only depends on the [Go Standard Library](https://pkg.go.dev/std), [tserr](https://github.com/thorsphere/tserr) and [tsfio](https://github.com/thorsphere/tsfio)
+## Installation
 
-````
-┌─────────────────────┬────────────────────────────────┬────────────────┐
-│  Fellowship member  │  Title                         │  Weapon        │
-├─────────────────────┼────────────────────────────────┼────────────────┤
-│  Aragorn            │  King of Gondor                │  Sword         │
-│  Boromir            │  Captain of the White Tower    │  Sword         │
-│  Gandalf            │  The Grey                      │  Wizard staff  │
-│  Gimli              │  Lord of the Glittering Caves  │  Axe           │
-│  Legolas            │  Prince of the Woodland Realm  │  Bow           │
-└─────────────────────┴────────────────────────────────┴────────────────┘
-````
+See [`go.mod`](go.mod) for the minimum Go version. To add `tstable` to your module:
 
-## Usage
-
-The package is installed with 
-
-````go
+```sh
 go get github.com/thorsphere/tstable
-````
+```
 
-In the Go app, the package is imported with
+## Quick start
 
-````go
-import "github.com/thorsphere/tstable"
-````
+```go
+package main
 
-## Table grid
+import (
+  "fmt"
+  "log"
 
-A table grid has an outside border. The header row is separated from the table rows by a horizontal grid line. Table rows do not have a grid line between the rows. Columns are divided by an inside grid line. The package provides a set of grids for table string representation. A grid can be used by providing its reference to SetGrid, for example:
+  "github.com/thorsphere/tstable"
+)
 
-````go
-tbl.SetGrid(&tstable.DoubleBorderGrid)
-````
+func main() {
+  tbl, err := tstable.New([]string{"Name", "Weapon"})
+  if err != nil {
+    log.Fatal(err)
+  }
+  for _, row := range [][]string{{"Gandalf", "Wizard staff"}, {"Aragorn", "Sword"}} {
+    if err := tbl.AddRow(row); err != nil {
+      log.Fatal(err)
+    }
+  }
+  text, err := tbl.Print()
+  if err != nil {
+    log.Fatal(err)
+  }
+  fmt.Print(text)
+}
+```
+
+```text
+  ┌───────────┬────────────────┐
+  │  Name     │  Weapon        │
+  ├───────────┼────────────────┤
+  │  Gandalf  │  Wizard staff  │
+  │  Aragorn  │  Sword         │
+  └───────────┴────────────────┘
+```
+
+`New` requires at least one column, and `AddRow` requires one value per column.
+Both reject non-printable characters and copy their input slices, so you can
+reuse those slices without changing the stored data.
+
+`Print` returns the rendered string and an error; it does not write to stdout.
+`String` returns the rendered table or, if rendering fails, the error message.
+
+## Grids and padding
+
+A table grid has an outside border, a horizontal rule below the header, and vertical dividers between columns. Data rows have no horizontal rule unless you add a separator. Pass a built-in or custom grid value to `SetGrid`:
+
+```go
+if err := tbl.SetGrid(tstable.DoubleBorderGrid); err != nil {
+	log.Fatal(err)
+}
+```
+
+The default grid is `SimpleGrid`, with two spaces of padding on each side of a
+cell. Use `SetPadding` to change the padding; zero removes it.
+
+`SetGrid` copies the value. To customize a preset, copy it into a local variable, edit it, and pass the result to `SetGrid`. Call `SetGrid` again to apply later edits.
+
+Use `LookupGrid(name)` to look up a preset by its case-sensitive name. It
+returns a grid and a boolean indicating whether the name was found. `AllGrids()`
+returns a new map of presets; edits to the map do not affect future lookups or
+tables.
+
+Exported preset variables such as `SimpleGrid` remain available for direct use, but assigning to them no longer changes the built-in presets or the default used by `New`. Apply a custom default explicitly with `SetGrid` after creating each table.
+
+**Migrating from pointer grids:** Change `SetGrid(&grid)` to `SetGrid(grid)`. If
+you already hold a `*Grid`, check it for `nil` before dereferencing it. Use
+`tstable.Grid{}` for a grid with no glyphs. Replace `AllGrids[name]` with
+`LookupGrid(name)` and use `AllGrids()` to enumerate presets.
 
 <details>
   <summary>See all included grids</summary>
-	
-  ````
+
+```text
 DoubleBorderGrid
   ╔═════════════════════╤════════════════════════════════╤════════════════╗
   ║  Fellowship member  │  Title                         │  Weapon        ║
@@ -117,15 +159,15 @@ BoldGrid
   ┃  Legolas            │  Prince of the Woodland Realm  │  Bow           ┃
   ┗━━━━━━━━━━━━━━━━━━━━━┷━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┷━━━━━━━━━━━━━━━━┛
 EmptyGrid
-  
-    Fellowship member    Title                           Weapon        
-  
-    Aragorn              King of Gondor                  Sword         
-    Boromir              Captain of the White Tower      Sword         
-    Gandalf              The Grey                        Wizard staff  
-    Gimli                Lord of the Glittering Caves    Axe           
-    Legolas              Prince of the Woodland Realm    Bow           
-  
+
+  Fellowship member    Title                           Weapon
+
+  Aragorn              King of Gondor                  Sword
+  Boromir              Captain of the White Tower      Sword
+  Gandalf              The Grey                        Wizard staff
+  Gimli                Lord of the Glittering Caves    Axe
+  Legolas              Prince of the Woodland Realm    Bow
+
 DoubleVerticalGrid
   ╓─────────────────────╥────────────────────────────────╥────────────────╖
   ║  Fellowship member  ║  Title                         ║  Weapon        ║
@@ -166,29 +208,14 @@ DottedGrid
   ┋  Gimli              ┊  Lord of the Glittering Caves  ┊  Axe           ┋
   ┋  Legolas            ┊  Prince of the Woodland Realm  ┊  Bow           ┋
   ┗┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┷┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┷┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┉┛
-  ````
+```
 </details>
 
-A custom grid can also be provided to SetGrid. A custom grid is defined with the Grid struct type. The Grid struct type contains the runes to define the grid format of a table. A table grid is defined by thirteen runes. A rune is allowed to be empty.
+### Custom grids
 
-````go
-type Grid struct {
-	Hi, Hb, Vi, Vb, Hvi, Hvl, Hvr, Hvt, Hvb, Hvtl, Hvbl, Hvtr, Hvbr rune
-}
-//	Hi:   	horizontal inside, separation between header and the rest of the table rows
-//	Hb:	horizontal border, at the top and bottom of the table
-//	Vi:	vertical inside, separation between table columns
-//	Vb:	vertical border, at the left and right side of the table
-//	Hvi:	horizontal vertical inside
-//	Hvl:	horizontal vertical left
-//	Hvr:	horizontal vertical right
-//	Hvt:	horizontal vertical top
-//	Hvb:	horizontal vertical bottom
-//	Hvtl:	horizontal vertical top left
-//	Hvbl:	horizontal vertical bottom left
-//	Hvtr:	horizontal vertcial top right
-//	Hvbr:	horizontal vertcial bottom right
-````
+`Grid` has 13 rune fields for borders, dividers, and junctions. A zero or
+non-printable rune omits its glyph. A space is printable and takes up room.
+`Grid{}` omits all glyphs but preserves padding and line breaks.
 
 | `Hvtl` | `Hb`       | `Hvt` | `Hb`       | `Hvtr` |
 |------|----------|-----|----------|------|
@@ -198,85 +225,39 @@ type Grid struct {
 | `Vb`   | cell_21  | `Vi` | cell_22  | `Vb` |
 | `Hvbl` | `Hb`       | `Hvb` | `Hb`       | `Hvbr` |
 
-An example with a custom table grid is included in [example/example.go](https://github.com/thorsphere/tstable/blob/main/example/example.go)
+See [`example/example.go`](example/example.go) for built-in and custom grid examples.
 
 ## Multiline Columns
 
-By default, all columns display content in a single line. However, you can mark specific columns for multi-line text wrapping. This is useful for columns that contain long descriptions or text that should wrap to multiple lines.
-
-Use `SetMultiline` to mark a column for multi-line wrapping by providing its header string:
-
-```go
-tbl.SetMultiline("Description")
-```
-
-The maximum width for wrapped lines can be set with `SetMultilineWidth`:
+Columns are single-line by default. `SetMultiline` enables wrapping on the first
+column whose header matches exactly. `SetMultilineWidth` sets the maximum width
+for all wrapped columns. It defaults to 20 runes and must be positive.
 
 ```go
-tbl.SetMultilineWidth(30) // Default is 20 characters
-```
-
-When a column is marked for multiline wrapping:
-- Long text is split into multiple lines at word boundaries when possible
-- If a single word exceeds the maximum width, it's forcibly broken
-- The table automatically adjusts row heights to accommodate wrapped content
-- All other columns maintain their single-line format
-
-## Separator Lines
-
-You can add horizontal separator lines between rows to visually group related data. Call `AddSeparator` immediately after the row that should be followed by a separator line:
-
-```go
-tbl.AddRow([]string{"Gandalf", "The Grey", "Wizard staff"})
-tbl.AddRow([]string{"Aragorn", "King of Gondor", "Sword"})
-tbl.AddSeparator() // Separator line after Aragorn's row
-tbl.AddRow([]string{"Legolas", "Prince of the Woodland Realm", "Bow"})
-```
-
-Multiple separator lines can be added. Separator lines are only supported for unsorted tables. Calling AddSeparator on a table that has SortBy enabled, or calling SortBy on a table that already has separators, will return an error.
-
-## Example
-
-````go
-package main
-
-import (
-	"fmt"
-
-	"github.com/thorsphere/tstable"
-)
-
-var (
-	header = []string{"Fellowship member", "Title", "Weapon"}
-	rows   = [][]string{
-		{"Gandalf", "The Grey", "Wizard staff"},
-		{"Aragorn", "King of Gondor", "Sword"},
-		{"Legolas", "Prince of the Woodland Realm", "Bow"},
-		{"Gimli", "Lord of the Glittering Caves", "Axe"},
-		{"Boromir", "Captain of the White Tower", "Sword"},
-	}
-	sortby = "Weapon"
-)
-
-func main() {
-	tbl, _ := tstable.New(header)
-	for _, r := range rows {
-		tbl.AddRow(r)
-	}
-	tbl.SortBy(sortby)
-	tbl.SetMultiline("Title")
-	tbl.SetMultilineWidth(15)
-	for n, g := range tstable.AllGrids {
-		tbl.SetGrid(g)
-		fmt.Println(n)
-		fmt.Print(tbl)
-	}
+if err := tbl.SetMultiline("Weapon"); err != nil {
+  log.Fatal(err)
 }
+if err := tbl.SetMultilineWidth(10); err != nil {
+  log.Fatal(err)
+}
+```
 
-````
-[Go Playground](https://go.dev/play/p/_9-ZmlEVPDS)
+Wrapping applies to the header and data cells. It breaks at word boundaries
+when possible, collapses whitespace between words, and preserves whitespace-only
+content. Overlong words split at rune boundaries. Width counts runes, not bytes
+or terminal display cells, so some Unicode text may not align visually.
 
-This produces a table where the "Description" column wraps long text into multiple lines while other columns maintain single-line format.
+## Sorting and separators
+
+Rows stay in insertion order unless you call `SortBy`. For example,
+`SortBy("Name")` selects the first column whose header exactly matches `Name`.
+Rendering then sorts the stored rows in place in ascending, case-insensitive
+lexicographic order. The order of ties is unspecified.
+
+To group rows instead, call `AddSeparator` after adding the last row in a group.
+You can add multiple separators. If a marked row is still last when rendered,
+the bottom border serves as its separator. A table must have at least one data
+row before you can add a separator, and sorting and separators cannot be combined.
 
 ## Documentation & Resources
 
@@ -285,21 +266,15 @@ This produces a table where the "Description" column wraps long text into multip
 
 ## ⚖️ License & Commercial Usage
 
-Copyright (c) 2023-2026 thorsphere. All rights reserved.
+Required Notice: Copyright (c) 2023-2026 thorsphere (https://thorsphere.com)
 
-This project is licensed under the **Functional Source License v1.1 (FSL-1.1-ALv2)**. 
-
-* The use, modification, and redistribution of this Go package is completely free for private, educational, non-commercial, and internal purposes. 
-* If you are a company or institution looking to use this package in a commercial product, service, or business environment, you must secure a commercial license.
-* Each version of this software automatically converts to the fully open-source Apache License, Version 2.0 on the second anniversary of its release.
-
-For full details, please see the [LICENSE](LICENSE.md) file.
+This project is publicly available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md) (`PolyForm-Noncommercial-1.0.0`). That license permits noncommercial purposes and certain uses by qualifying organizations. If your intended use is not permitted by the public license, contact thorsphere for a separate license.
 
 ### 💼 Commercial Licensing & Inquiries
 
-To purchase a commercial license or discuss support options, please reach out directly:
+To purchase a commercial license or discuss custom terms, please reach out directly:
 
-* 📩 **Contact:** business at thorsphere dot com
-* 💬 **Response Time:** Usually within a couple of business days.
+- 📩 **Contact:** business at thorsphere dot com
+- 💬 **Response Time:** Usually within a couple of business days.
 
 *Please include your company name and a brief overview of your use case so I can provide the right licensing details.*
