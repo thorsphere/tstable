@@ -1,31 +1,38 @@
-// Copyright (c) 2023-2026 thorsphere.
-// All Rights Reserved. Use is governed by the Functional Source License v1.1
-// (FSL-1.1-ALv2) that can be found in the LICENSE file.
+// Required Notice: Copyright (c) 2023-2026 thorsphere (https://thorsphere.com)
+//
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Use is governed by the PolyForm Noncommercial License 1.0.0 that can be
+// found in the LICENSE.md file. Any use not permitted by the license requires a separate license.
+
 package tstable
 
-// Import package tserr
+// Import packages
 import (
-	"github.com/thorsphere/tserr" // tserr
+	"github.com/thorsphere/tserr" // Import the tserr package for lookup errors.
 )
 
-// find returns the index i of the column matching provided header h. It returns -1 and
-// an error if the provided header h is not found.
+// find returns the zero-based index of the first column whose header exactly
+// matches h. It returns -1 and an error if t is nil, has no headers, or has
+// no matching header.
 func (t *Table) find(h string) (int, error) {
-	// Return -1 and an error if t is nil
+	// Reject a nil table before accessing its headers.
 	if t == nil {
+		// Report the nil receiver.
 		return -1, tserr.NilPtr()
 	}
-	// Return -1 and an error if header is nil or empty
+	// Reject a table without headers.
 	if len(t.header) == 0 {
+		// Report the empty header slice.
 		return -1, tserr.Empty("header")
 	}
-	// Iterate all elements of header
-	for i, v := range t.header {
-		// Return index i if provided h matches element of header
-		if v == h {
+	// Visit headers in column order.
+	for i, header := range t.header {
+		// Compare the header exactly, including case and whitespace.
+		if header == h {
+			// Return the first matching index.
 			return i, nil
 		}
 	}
-	// Return -1 and an error, if provided h is not found
+	// Report that no header matched.
 	return -1, tserr.NotExistent(h)
 }
