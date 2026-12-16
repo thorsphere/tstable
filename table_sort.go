@@ -1,48 +1,43 @@
-// Copyright (c) 2023-2026 thorsphere.
-// All Rights Reserved. Use is governed by the Functional Source License v1.1
-// (FSL-1.1-ALv2) that can be found in the LICENSE file.
+// Required Notice: Copyright (c) 2023-2026 thorsphere (https://thorsphere.com)
+//
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Use is governed by the PolyForm Noncommercial License 1.0.0 that can be
+// found in the LICENSE.md file. Any use not permitted by the license requires a separate license.
+
 package tstable
 
-// Import Go standard packages and tserr
+// Import packages
 import (
-	"sort"    // sort
-	"strings" // strings
+	"sort"    // Import the sort package for ordering rows.
+	"strings" // Import the strings package for lowercasing sort keys.
 
-	"github.com/thorsphere/tserr" // tserr
+	"github.com/thorsphere/tserr" // Import the tserr package for structured errors.
 )
 
-// sort sorts Table t by the selected row, which is given by the row index in field key.
-// Initially, the first row is selected. The selected row can be changed with function SortBy.
+// sort orders rows in place by the lowercased values of the column selected by SortBy.
+// It skips sorting when disabled or when the table has separators, and returns an
+// error if t is nil or any row to be sorted lacks the selected column.
 func (t *Table) sort() error {
-	// Return error in case t is nil
+	// Return an error if t is nil.
 	if t == nil {
 		return tserr.NilPtr()
 	}
-	// Return nil if sorting is disabled (key < 0)
-	if t.key < 0 {
+	// Skip sorting if it is disabled, there are fewer than two rows, or separators are present.
+	if t.key < 0 || len(t.rows) < 2 || len(t.separators) > 0 {
 		return nil
 	}
-	// Return nil in case rows is nil, because there are no rows to sort
-	if t.rows == nil {
-		return nil
+	// Check every row before sorting mutates the table.
+	for _, row := range t.rows {
+		// Return an error if the selected column is missing.
+		if t.key >= len(row) {
+			return tserr.Lower(&tserr.LowerArgs{Var: "sort column index", Actual: int64(t.key), HigherBound: int64(len(row))})
+		}
 	}
-	// Return nil in case t has separator(s), because sorting is not allowed for tables with separator(s)
-	if len(t.separators) > 0 {
-		return nil
-	}
-	// Sort Table t by the selected row using sort.Slice
+	// Sort rows using the selected column.
 	sort.Slice(t.rows, func(i, j int) bool {
-		// Return false in case i or j is equal or greater than the number of rows
-		if (i >= len(t.rows)) || (j >= len(t.rows)) {
-			return false
-		}
-		// Return false in case key is equal or greater than the number of elements in rows with indexes i and j
-		if (t.key >= len(t.rows[i])) || (t.key >= len(t.rows[j])) {
-			return false
-		}
-		// Return whether row i must sort before row j alphabetically
+		// Compare lowercased values without modifying the cells.
 		return strings.ToLower(t.rows[i][t.key]) < strings.ToLower(t.rows[j][t.key])
 	})
-	// Return nil
+	// Return no error to indicate success.
 	return nil
 }
