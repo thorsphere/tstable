@@ -1,44 +1,47 @@
+// Required Notice: Copyright (c) 2023-2026 thorsphere (https://thorsphere.com)
+//
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Use is governed by the PolyForm Noncommercial License 1.0.0 that can be
+// found in the LICENSE.md file. Any use not permitted by the license requires a separate license.
+
 // Package tstable provides a simple interface for generating customizable ASCII tables.
 // Initialize a table using New with a slice of header strings, and append data using AddRow.
 // The visual output can be configured by modifying padding (SetPadding) and borders (SetGrid)
 // using either built-in presets or a custom Grid configuration.
-// Tables are automatically sorted alphabetically by the first column by default, which can
-// be overridden via SortBy. Specific columns can be configured for multi-line text wrapping
+// Tables preserve insertion order unless SortBy selects a column for sorting.
+// Specific columns can be configured for multi-line text wrapping
 // using SetMultiline and the maximum width for wrapped lines can be set with SetMultilineWidth.
 // The final text representation is generated using Print or String.
-//
-// Copyright (c) 2023-2026 thorsphere.
-// All Rights Reserved. Use is governed by the Functional Source License v1.1
-// (FSL-1.1-ALv2) that can be found in the LICENSE file.
 package tstable
 
-// Import Go standard packages, lpstats, tsfio and tserr
+// Import packages
 import (
-	"strings"      // strings
-	"unicode/utf8" // utf8
+	"slices"       // Import the slices package to copy input slices.
+	"strings"      // Import the strings package to build and split text.
+	"unicode/utf8" // Import the utf8 package to count runes.
 
-	"github.com/thorsphere/tserr" // tserr
-	"github.com/thorsphere/tsfio" // tsfio
+	"github.com/thorsphere/tserr" // Import the tserr package to construct errors.
+	"github.com/thorsphere/tsfio" // Import the tsfio package to validate text.
 )
 
-// Table holds the header of the table and all rows of the table. It also contains
-// information on the width of each column, the row index for sorting, padding and the table grid.
-// Per default, a table has padding 2, a simple grid and is sorted by its first row.
+// Table holds a header, data rows, and formatting and sorting settings.
+// A table created with New has padding 2, a simple grid, and no sorting.
 type Table struct {
 	header     []string     // Header as a slice of strings
 	rows       [][]string   // Rows as a slice of slices of strings
-	width      []int        // Width of each row
-	multiline  []bool       // Whether a row contains multiple lines
+	width      []int        // Unwrapped content width of each column in runes.
+	multiline  []bool       // Whether each column wraps its contents.
 	separators map[int]bool // Map of row indices that should have a separator line after them
-	key        int          // Row index for sorting (default first column)
+	key        int          // Column index for sorting, or -1 when sorting is disabled.
 	padding    int          // Padding (default 2)
 	mlwidth    int          // Maximum width of multiline columns
-	grid       *Grid        // Table grid
+	grid       Grid         // The table's copy of its grid.
 }
 
 // New returns a pointer to a new Table. It expects the header of the table
 // h as a slice of strings. It returns nil and an error, if h is nil, has
-// zero length or contains non-printable runes. The order of the header is fixed.
+// zero length or contains non-printable runes. The table stores a copy of h.
+// New uses the built-in SimpleGrid preset, independent of the exported SimpleGrid variable.
 func New(h []string) (*Table, error) {
 	// Return nil and an error if h is nil or h has zero length
 	if len(h) == 0 {
@@ -56,15 +59,15 @@ func New(h []string) (*Table, error) {
 	}
 	// Retrieve a new instance of struct Table
 	t := &Table{
-		padding:    2,                    // default padding
-		mlwidth:    20,                   // default maximum width of multiline columns
-		grid:       &SimpleGrid,          // with a simple table grid
-		header:     h,                    // set header
-		rows:       make([][]string, 0),  // allocate and initialize rows
-		width:      make([]int, len(h)),  // allocate and initialize width
-		multiline:  make([]bool, len(h)), // allocate and initialize multiline
-		separators: make(map[int]bool),   // allocate and initialize separators
-		key:        -1,                   // set sort key to -1 (no sorting)
+		padding:    2,                         // default padding
+		mlwidth:    20,                        // default maximum width of multiline columns
+		grid:       gridPresets["SimpleGrid"], // Copy the built-in simple grid.
+		header:     slices.Clone(h),           // Store a copy of the header.
+		rows:       make([][]string, 0),       // allocate and initialize rows
+		width:      make([]int, len(h)),       // allocate and initialize width
+		multiline:  make([]bool, len(h)),      // allocate and initialize multiline
+		separators: make(map[int]bool),        // allocate and initialize separators
+		key:        -1,                        // set sort key to -1 (no sorting)
 	}
 	// Iterate over elements of h
 	for i, c := range h {
@@ -77,7 +80,7 @@ func New(h []string) (*Table, error) {
 
 // AddRow appends a row r at the end of the rows of table t. The row r is provided by a slice of strings. Row r must
 // contain the same number of elements as the table header. The order of elements must match
-// the order of columns defined by the table header. It returns
+// the order of columns defined by the table header. The table stores a copy of r. It returns
 // an error if t is nil, r is nil or empty or if the number of elements in r does not equal the
 // number of elements in the table header or if r contains non-printable runes.
 func (t *Table) AddRow(r []string) error {
@@ -107,8 +110,8 @@ func (t *Table) AddRow(r []string) error {
 	if !p {
 		return tserr.NonPrintable("row")
 	}
-	// Append row r at the end of the rows of the table
-	t.rows = append(t.rows, r)
+	// Append a copy so later edits cannot invalidate the stored row widths.
+	t.rows = append(t.rows, slices.Clone(r))
 	// Iterate all elements of row r
 	for i, c := range r {
 		// Set the width of column i to the maximum of current width of column i and number or runes in element i of row r
@@ -138,8 +141,7 @@ func (t *Table) String() string {
 
 // Print returns the contents of table t in a string representation. The formatting
 // of the table can be altered by changing the padding with SetPadding or setting a different grid with SetGrid.
-// The rows are sorted in alphabetical order according to the selected column with
-// SortBy. Per default, it is sorted by the first column.
+// Rows are printed in insertion order unless SortBy selects a column for sorting.
 func (t *Table) Print() (string, error) {
 	// Return an empty string and an error, if t is nil
 	if t == nil {
@@ -153,19 +155,13 @@ func (t *Table) Print() (string, error) {
 	if len(t.header) != len(t.width) {
 		return "", tserr.EqualInt(&tserr.EqualIntArgs{Var: "table width slice", Actual: int64(len(t.width)), Want: int64(len(t.header))})
 	}
-	// Sort table by selected row, which is given by the row index in struct field key
+	// Sort rows by the selected column if sorting is enabled.
 	if err := t.sort(); err != nil {
 		// Return an empty string and an error, if sorting fails
 		return "", tserr.Op(&tserr.OpArgs{Op: "sort", Fn: "table", Err: err})
 	}
 	// Use strings.Builder to build the return value as a string
 	var b strings.Builder
-	// Pre-calculate estimated capacity to minimize buffer array allocations
-	estRowLen := 1 // Account for newline
-	for _, w := range t.width {
-		estRowLen += w + (t.padding * 2) + 1
-	}
-	b.Grow(estRowLen * (len(t.rows) + len(t.separators) + 3)) // Allocating for rows, header, and separating grid lines
 	// Add top horizontal grid line to string builder
 	e := t.writeHLine(&b, 0)
 	// Return an empty string and an error, if hline fails
@@ -174,11 +170,11 @@ func (t *Table) Print() (string, error) {
 	}
 	// Write the header row to the string builder
 	e = t.writeMultiRow(&b, t.header)
-	// Return an empty string and an error, if printRow fails
+	// Return an empty string and an error if writing the header fails.
 	if e != nil {
-		return "", tserr.Op(&tserr.OpArgs{Op: "printRow", Fn: "table", Err: e})
+		return "", tserr.Op(&tserr.OpArgs{Op: "writeMultiRow", Fn: "header", Err: e})
 	}
-	// dd horizontal grid line to return string
+	// Write the rule below the header.
 	e = t.writeHLine(&b, 1)
 	// Return an empty string and an error, if hline fails
 	if e != nil {
@@ -192,12 +188,12 @@ func (t *Table) Print() (string, error) {
 	for i, r := range t.rows {
 		// Write row r to the string builder
 		e := t.writeMultiRow(&b, r)
-		// Return an empty string and an error, if printRow fails
+		// Return an empty string and an error if writing the row fails.
 		if e != nil {
-			return "", tserr.Op(&tserr.OpArgs{Op: "printRow", Fn: "table", Err: e})
+			return "", tserr.Op(&tserr.OpArgs{Op: "writeMultiRow", Fn: "row", Err: e})
 		}
-		// Write separator line after this row if configured
-		if t.separators[i] {
+		// Write interior separators only; the bottom border already closes the final row.
+		if t.separators[i] && i < len(t.rows)-1 {
 			// Add horizontal grid line to return string
 			e = t.writeHLine(&b, i+2) // +2 because row 0 of data is at position 2 (after top border and header section)
 			// Return an empty string and an error, if hline fails
@@ -212,10 +208,11 @@ func (t *Table) Print() (string, error) {
 	if e != nil {
 		return "", tserr.Op(&tserr.OpArgs{Op: "writeHLine", Fn: "table", Err: e})
 	}
+	// Return the complete rendered table.
 	return b.String(), nil
 }
 
-// writeRow writes a row to a string builder
+// writeMultiRow writes r to b, including continuation lines for wrapped cells.
 func (t *Table) writeMultiRow(b *strings.Builder, r []string) error {
 	// Return an error, if t is nil
 	if t == nil {
@@ -246,7 +243,7 @@ func (t *Table) writeMultiRow(b *strings.Builder, r []string) error {
 	// Iterate over columns
 	for i, cell := range r {
 		// Wrap cell in columns[i] if multiline
-		if t.multiline[i] && t.width[i] > 0 {
+		if t.multiline[i] {
 			// Wrap cell in columns[i]
 			columns[i] = wrapText(cell, t.mlwidth)
 		} else { // Otherwise, add cell to columns[i]
@@ -304,11 +301,13 @@ func (t *Table) writeMultiRow(b *strings.Builder, r []string) error {
 				// Set cell width to width of column i
 				cellWidth = t.width[i]
 			}
-			// Calculate padding
-			padRunes := cellWidth - utf8.RuneCountInString(lineText)
+			// Count the runes in the rendered cell line.
+			lineWidth := utf8.RuneCountInString(lineText)
+			// Calculate the remaining padding.
+			padRunes := cellWidth - lineWidth
 			// Return an error, if padding is negative
 			if padRunes < 0 {
-				tserr.Higher(&tserr.HigherArgs{Var: "width", Actual: int64(cellWidth), LowerBound: int64(utf8.RuneCountInString(lineText))})
+				return tserr.Higher(&tserr.HigherArgs{Var: "width", Actual: int64(cellWidth), LowerBound: int64(lineWidth)})
 			}
 			// Add padding to return string
 			b.WriteString(strings.Repeat(" ", padRunes))
@@ -322,8 +321,9 @@ func (t *Table) writeMultiRow(b *strings.Builder, r []string) error {
 	return nil
 }
 
-// SortBy sets table t to be sorted by column header h. When printing the table, the table will be sorted by column with header h.
-// It returns an error if column header h is empty or cannot be found in the table t.
+// SortBy selects the first column whose header exactly matches h for
+// case-insensitive sorting of its values when printing. It returns an error if
+// t is nil, h is not found, or t has separators.
 func (t *Table) SortBy(h string) error {
 	// Return an error, if t is bil
 	if t == nil {
@@ -348,9 +348,9 @@ func (t *Table) SortBy(h string) error {
 	return nil
 }
 
-// SetMultiline marks specific columns for multi-line wrapping. Each string in `cols` should match
-// a column header; those columns will then wrap long text to the next line when printed.
-// Columns not specified are left unchanged.
+// SetMultiline enables wrapping for the first column whose header exactly
+// matches h, leaving other columns unchanged. It returns an error if t is nil
+// or h is not found.
 func (t *Table) SetMultiline(h string) error {
 	// Return an error, if t is bil
 	if t == nil {
@@ -371,76 +371,72 @@ func (t *Table) SetMultiline(h string) error {
 	return nil
 }
 
-// wrapText splits s into lines of at most maxRunes runes, breaking at word
-// boundaries when possible. If a single word exceeds maxRunes, it is
-// forcibly broken.
+// wrapText returns lines of at most maxRunes runes, breaking at word boundaries
+// when possible. It collapses whitespace between words but preserves a string
+// made up entirely of whitespace. A nonpositive maxRunes leaves s unchanged.
 func wrapText(s string, maxRunes int) []string {
-	// Return empty slice if s is empty
-	if s == "" {
-		return []string{""}
-	}
-	// Return single line if maxRunes is zero or negative
-	if maxRunes <= 0 {
+	// Return one unchanged line for empty text or when wrapping is disabled.
+	if s == "" || maxRunes <= 0 {
 		return []string{s}
 	}
-	// Split s into lines
-	var lines []string
-	// Split s into words
+	// Split the text into words at whitespace boundaries.
 	words := strings.Fields(s)
-	// Return single line if no words
+	// Keep whitespace-only cells intact, splitting them only to fit the width.
 	if len(words) == 0 {
-		return []string{s}
+		words = []string{s}
 	}
-	// Build current line
+	// Collect finished lines separately from the current line.
+	var lines []string
+	// Build the current line from words that fit together.
 	var current strings.Builder
-	// Rune count of current line (without spaces)
+	// Track the current line's rune count, including any inserted spaces.
 	currentLen := 0
-	// Iterate over words
-	for i, w := range words {
-		// Rune count of word w
+	// Process words in their original order.
+	for _, w := range words {
+		// Count the runes in the word.
 		wLen := utf8.RuneCountInString(w)
-		if currentLen+1+wLen <= maxRunes {
-			// Add space if not first word
-			if i != 0 {
-				// Add space
-				current.WriteByte(' ')
-			}
-			// Word fits on current line, add it
-			current.WriteString(w)
-			// Rune count of current line
-			currentLen += 1 + wLen
-		} else {
-			// If current line has content, append it to lines
-			if current.Len() > 0 {
-				// Word does not fit on current line, start new line
-				lines = append(lines, current.String())
-			}
-			// Reset current line
+		// Finish the current line if the next word and separator do not fit.
+		if currentLen > 0 && wLen >= maxRunes-currentLen {
+			// Save the finished line.
+			lines = append(lines, current.String())
+			// Start a new line without a leading space.
 			current.Reset()
-			// If word w is too long, break it
-			if wLen+1 > maxRunes {
-				// Split w into lines
-				for wLen+1 > maxRunes {
-					// Append first maxRunes runes of w to lines
-					lines = append(lines, w[:maxRunes])
-					// Remove first maxRunes runes of w
-					w = w[maxRunes:]
-					// Rune count of remaining of w
-					wLen = utf8.RuneCountInString(w)
-				}
-			}
-			// Append w to current line
-			current.WriteString(w)
-			// Rune count of current line (without spaces)
-			currentLen = wLen
+			// Reset the count for the new line.
+			currentLen = 0
 		}
+		// Split overlong words using the byte offsets of rune boundaries.
+		if wLen > maxRunes {
+			// Track the byte start and rune count of the unfinished chunk.
+			start, chunkLen := 0, 0
+			// Visit each rune boundary once.
+			for end := range w {
+				// Finish the chunk before consuming another rune.
+				if chunkLen == maxRunes {
+					// Save the full-width chunk.
+					lines = append(lines, w[start:end])
+					// Start the next chunk at this rune boundary.
+					start, chunkLen = end, 0
+				}
+				// Count the rune at the current offset.
+				chunkLen++
+			}
+			// Let the final chunk share a line with the next word if it fits.
+			w, wLen = w[start:], chunkLen
+		}
+		// Insert a separator only between words on the same line.
+		if currentLen > 0 {
+			// Write the separator.
+			current.WriteByte(' ')
+			// Count the separator in the current line's width.
+			currentLen++
+		}
+		// Write the word or its final chunk.
+		current.WriteString(w)
+		// Count the newly added runes.
+		currentLen += wLen
 	}
-	// Append remaining text to current line
-	if current.Len() > 0 {
-		lines = append(lines, current.String())
-	}
-	// Return lines
-	return lines
+	// Return all lines, including the unfinished last line.
+	return append(lines, current.String())
 }
 
 // SetPadding sets the table padding to p. The default padding of a new table is 2. Padding p defines the number
@@ -460,14 +456,14 @@ func (t *Table) SetPadding(p int) error {
 	return nil
 }
 
-// SetMultilineWidth sets the multiline width of table t.
-// The default multiline width is 20. It returns an error if w is negative.
+// SetMultilineWidth sets the width of wrapped columns in runes. The default
+// is 20. It returns an error if t is nil or w is not positive.
 func (t *Table) SetMultilineWidth(w int) error {
 	// Return an error, if t is nil
 	if t == nil {
 		return tserr.NilPtr()
 	}
-	// Return an error, if w is negative
+	// Return an error if w is not positive.
 	if w <= 0 {
 		return tserr.Higher(&tserr.HigherArgs{Var: "width", Actual: int64(w), LowerBound: 0})
 	}
@@ -477,24 +473,23 @@ func (t *Table) SetMultilineWidth(w int) error {
 	return nil
 }
 
-// SetGrid sets the grid for table t when printed. Per default, a new table has a simple grid enabled.
-func (t *Table) SetGrid(g *Grid) error {
+// SetGrid sets the grid for table t. Later changes to g do not affect t;
+// call SetGrid again to apply them. The zero Grid omits all grid glyphs.
+// SetGrid returns an error if t is nil.
+func (t *Table) SetGrid(g Grid) error {
 	// Return an error if t is nil
 	if t == nil {
 		return tserr.NilPtr()
 	}
-	// Return an error if g is nil
-	if g == nil {
-		return tserr.NilPtr()
-	}
-	// Set table grid to g
+	// Store a copy of the supplied grid.
 	t.grid = g
 	// Return nil
 	return nil
 }
 
 // AddSeparator adds a horizontal separator line after the most recently added row.
-// It returns an error if t is nil or if no rows have been added yet.
+// If that row is still last when printed, the bottom border serves as its
+// separator. It returns an error if t is nil, empty, or configured for sorting.
 func (t *Table) AddSeparator() error {
 	// Return an error if t is nil
 	if t == nil {
