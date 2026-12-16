@@ -1,15 +1,18 @@
-// Copyright (c) 2023-2026 thorsphere.
-// All Rights Reserved. Use is governed by the Functional Source License v1.1
-// (FSL-1.1-ALv2) that can be found in the LICENSE file.
+// Required Notice: Copyright (c) 2023-2026 thorsphere (https://thorsphere.com)
+//
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Use is governed by the PolyForm Noncommercial License 1.0.0 that can be
+// found in the LICENSE.md file. Any use not permitted by the license requires a separate license.
+
 package tstable_test
 
-// Import Go standard library package testing as well as tstable, tserr and tsfio
+// Import packages
 import (
-	"testing" // testing
+	"testing" // Import the testing package for test helpers.
 
-	"github.com/thorsphere/tserr"   // tserr
-	"github.com/thorsphere/tsfio"   // tsfio
-	"github.com/thorsphere/tstable" // tstable
+	"github.com/thorsphere/tserr"   // Import the tserr package to construct test errors.
+	"github.com/thorsphere/tsfio"   // Import the tsfio package to compare golden files.
+	"github.com/thorsphere/tstable" // Import the tstable package to construct test tables.
 )
 
 // Test table definition
@@ -44,10 +47,8 @@ var (
 
 // testTable creates the test table and returns a pointer to the test table.
 func testTable(t *testing.T) *tstable.Table {
-	// Panic if t is nil
-	if t == nil {
-		panic(tserr.NilPtr())
-	}
+	// Attribute failures to the calling test.
+	t.Helper()
 	// Create test table with test header
 	tbl, e := tstable.New(header)
 	// The test fails, if NewTable returns an error
@@ -86,11 +87,10 @@ func testTable(t *testing.T) *tstable.Table {
 	return tbl
 }
 
+// testTableSeparator returns an unsorted table with an interior separator.
 func testTableSeparator(t *testing.T) *tstable.Table {
-	// Panic if t is nil
-	if t == nil {
-		panic(tserr.NilPtr())
-	}
+	// Attribute failures to the calling test.
+	t.Helper()
 	// Create test table with test header
 	tbl, e := tstable.New(header)
 	// The test fails, if NewTable returns an error
@@ -131,10 +131,8 @@ func testTableSeparator(t *testing.T) *tstable.Table {
 
 // testMultilineTable creates the test table with multiline columns and returns a pointer to the test table.
 func testMultilineTable(t *testing.T) *tstable.Table {
-	// Panic if t is nil
-	if t == nil {
-		panic(tserr.NilPtr())
-	}
+	// Attribute failures to the calling test.
+	t.Helper()
 	// Create test table with test header
 	tbl, e := tstable.New(header_long)
 	// The test fails, if NewTable returns an error
@@ -183,10 +181,8 @@ func testMultilineTable(t *testing.T) *tstable.Table {
 
 // testUuidTable creates the test table with UUID columns and returns a pointer to the test table.
 func testUuidTable(t *testing.T) *tstable.Table {
-	// Panic if t is nil
-	if t == nil {
-		panic(tserr.NilPtr())
-	}
+	// Attribute failures to the calling test.
+	t.Helper()
 	// Create test table with test header
 	tbl, e := tstable.New(uuid_head)
 	// The test fails, if NewTable returns an error
@@ -209,24 +205,42 @@ func testUuidTable(t *testing.T) *tstable.Table {
 	return tbl
 }
 
-// evalTable evaluates a table if it equals the test data from the golden file provided by the table name. The test fails
-// if the string representation of the table does not equal to the contents of the golden file.
-func evalTable(name string, tbl *tstable.Table, t *testing.T) {
-	// Panic if t is nil
-	if t == nil {
-		panic(tserr.NilPtr())
+// testSingleCellTable returns a one-column, one-row table with no padding.
+func testSingleCellTable(t *testing.T, h, r []string) *tstable.Table {
+	// Attribute setup failures to the calling test.
+	t.Helper()
+	// Create the table with the supplied header.
+	tbl, e := tstable.New(h)
+	// Stop if the header was rejected.
+	if e != nil {
+		// Report the setup error.
+		t.Fatal(tserr.NilExpected(&tserr.NilExpectedArgs{Op: "New", Err: e}))
 	}
+	// Add the supplied row.
+	if e := tbl.AddRow(r); e != nil {
+		// Report the setup error.
+		t.Fatal(tserr.NilExpected(&tserr.NilExpectedArgs{Op: "AddRow", Err: e}))
+	}
+	// Remove the default padding.
+	if e := tbl.SetPadding(0); e != nil {
+		// Report the setup error.
+		t.Fatal(tserr.NilExpected(&tserr.NilExpectedArgs{Op: "SetPadding", Err: e}))
+	}
+	// Return the table to the test.
+	return tbl
+}
+
+// evalTable checks that tbl renders the contents of the golden file for name.
+func evalTable(name string, tbl *tstable.Table, t *testing.T) {
+	// Attribute failures to the calling test.
+	t.Helper()
 	// Retrieve the string representation of the test table
 	s, e := tbl.Print()
-	// The test fails if Print fails.
+	// Stop without comparing the fixture if rendering failed.
 	if e != nil {
-		t.Error(tserr.Op(&tserr.OpArgs{Op: "Print", Fn: name, Err: e}))
+		// Report the rendering error.
+		t.Fatal(tserr.Op(&tserr.OpArgs{Op: "Print", Fn: name, Err: e}))
 	}
-	/*
-		if e = tsfio.CreateGoldenFile(&tsfio.Testcase{Name: name, Data: s}); e != nil {
-			t.Error(tserr.Op(&tserr.OpArgs{Op: "CreateGoldenFile", Fn: name, Err: e}))
-		}
-	*/
 	// Retrieve the test data golden file contents for the grid
 	e = tsfio.EvalGoldenFile(&tsfio.Testcase{Name: name, Data: s})
 	// The test fails if the retrieved string representation of the test table does not equal to the contents of the test data golden file
