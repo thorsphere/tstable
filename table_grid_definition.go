@@ -1,33 +1,37 @@
-// Copyright (c) 2023-2026 thorsphere.
-// All Rights Reserved. Use is governed by the Functional Source License v1.1
-// (FSL-1.1-ALv2) that can be found in the LICENSE file.
+// Required Notice: Copyright (c) 2023-2026 thorsphere (https://thorsphere.com)
+//
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Use is governed by the PolyForm Noncommercial License 1.0.0 that can be
+// found in the LICENSE.md file. Any use not permitted by the license requires a separate license.
+
 package tstable
 
-// A Grid contains the runes to define the grid format of a table. A table grid is defined by thirteen runes.
-// A rune is allowed to be empty.
-//
-//	Hi:   	horizontal inside, separation between header and the rest of the table rows
-//	Hb:		horizontal border, at the top and bottom of the table
-//	Vi:		vertical inside, separation between table columns
-//	Vb:		vertical border, at the left and right side of the table
-//	Hvi:	horizontal vertical inside
-//	Hvl:	horizontal vertical left
-//	Hvr:	horizontal vertical right
-//	Hvt:	horizontal vertical top
-//	Hvb:	horizontal vertical bottom
-//	Hvtl:	horizontal vertical top left
-//	Hvbl:	horizontal vertical bottom left
-//	Hvtr:	horizontal vertical top right
-//	Hvbr:	horizontal vertical bottom right
-//
-// A table grid has an outside border. The header row is separated from the table rows by a horizontal grid line.
-// Table rows do not have a grid line between the rows. Columns are divided by an inside grid line.
+// Import packages
+import "maps" // Import the maps package to copy the preset registry.
+
+// Grid defines the border, divider, and junction glyphs for a table.
+// The zero value draws no glyphs but retains the usual padding and line breaks.
+// A zero or non-printable rune omits its glyph; a space is printable and takes up room.
 type Grid struct {
-	Hi, Hb, Vi, Vb, Hvi, Hvl, Hvr, Hvt, Hvb, Hvtl, Hvbl, Hvtr, Hvbr rune
+	Hi   rune // The horizontal rule below the header or at an explicit row separator.
+	Hb   rune // The horizontal rule at the top and bottom borders.
+	Vi   rune // The vertical divider between columns.
+	Vb   rune // The vertical rule at the left and right borders.
+	Hvi  rune // The junction of an interior horizontal rule and a column divider.
+	Hvl  rune // The junction of an interior horizontal rule and the left border.
+	Hvr  rune // The junction of an interior horizontal rule and the right border.
+	Hvt  rune // The junction of the top border and a column divider.
+	Hvb  rune // The junction of the bottom border and a column divider.
+	Hvtl rune // The top-left corner.
+	Hvbl rune // The bottom-left corner.
+	Hvtr rune // The top-right corner.
+	Hvbr rune // The bottom-right corner.
 }
 
+// These variables provide convenient copies of the built-in grid presets.
+// Changing them does not change the presets returned by LookupGrid or AllGrids.
 var (
-	// The EmptyGrid defines an empty table grid. A table with the EmptyGrid does not have a grid.
+	// EmptyGrid omits all grid glyphs.
 	EmptyGrid = Grid{}
 
 	// The DoubleBorderGrid has a double-lined border.
@@ -47,21 +51,21 @@ var (
 		Hvbr: '\u255D', // horizontal vertical bottom right	╝
 	}
 
-	// The DoubleHorizontalGrid has double-lined horizontal lines.
+	// DoubleHorizontalGrid draws double horizontal and single vertical lines.
 	DoubleHorizontalGrid = Grid{
-		Hi:   '\u2550', // horizontal inside				─
+		Hi:   '\u2550', // horizontal inside				═
 		Hb:   '\u2550', // horizontal border				═
 		Vi:   '\u2502', // vertical inside					│
-		Vb:   '\u2502', // vertical border					║
-		Hvi:  '\u256A', // horizontal vertical inside		┼
-		Hvl:  '\u255E', // horizontal vertical left			╟
-		Hvr:  '\u2561', // horizontal vertical right		╢
+		Vb:   '\u2502', // vertical border					│
+		Hvi:  '\u256A', // horizontal vertical inside		╪
+		Hvl:  '\u255E', // horizontal vertical left			╞
+		Hvr:  '\u2561', // horizontal vertical right		╡
 		Hvt:  '\u2564', // horizontal vertical top			╤
 		Hvb:  '\u2567', // horizontal vertical bottom		╧
-		Hvtl: '\u2552', // horizontal vertical top left		╔
-		Hvbl: '\u2558', // horizontal vertical bottom left	╚
-		Hvtr: '\u2555', // horizontal vertical top right	╗
-		Hvbr: '\u255B', // horizontal vertical bottom right	╝
+		Hvtl: '\u2552', // horizontal vertical top left		╒
+		Hvbl: '\u2558', // horizontal vertical bottom left	╘
+		Hvtr: '\u2555', // horizontal vertical top right	╕
+		Hvbr: '\u255B', // horizontal vertical bottom right	╛
 	}
 
 	// The DoubleVerticalGrid has double-lined vertical lines.
@@ -199,19 +203,35 @@ var (
 		Hvtr: '\u2513', // horizontal vertical top right	┓
 		Hvbr: '\u251B', // horizontal vertical bottom right	┛
 	}
-
-	// AllGrids is a map which contains all Grids of the package. The map returns the *Grid when using the name of the Grid as key.
-	AllGrids = map[string]*Grid{
-		"EmptyGrid":            &EmptyGrid,
-		"DoubleBorderGrid":     &DoubleBorderGrid,
-		"DoubleHorizontalGrid": &DoubleHorizontalGrid,
-		"DoubleVerticalGrid":   &DoubleVerticalGrid,
-		"DoubleGrid":           &DoubleGrid,
-		"RoundGrid":            &RoundGrid,
-		"SimpleGrid":           &SimpleGrid,
-		"BoldGrid":             &BoldGrid,
-		"InterruptedGrid":      &InterruptedGrid,
-		"DashedGrid":           &DashedGrid,
-		"DottedGrid":           &DottedGrid,
-	}
 )
+
+// gridPresets holds the original built-in styles by name and is never modified after initialization.
+var gridPresets = map[string]Grid{
+	"EmptyGrid":            EmptyGrid,            // No grid glyphs.
+	"DoubleBorderGrid":     DoubleBorderGrid,     // Double outer border.
+	"DoubleHorizontalGrid": DoubleHorizontalGrid, // Double horizontal lines.
+	"DoubleVerticalGrid":   DoubleVerticalGrid,   // Double vertical lines.
+	"DoubleGrid":           DoubleGrid,           // Double lines throughout.
+	"RoundGrid":            RoundGrid,            // Rounded corners.
+	"SimpleGrid":           SimpleGrid,           // Single lines throughout.
+	"BoldGrid":             BoldGrid,             // Bold outer border.
+	"InterruptedGrid":      InterruptedGrid,      // Interrupted lines.
+	"DashedGrid":           DashedGrid,           // Dashed lines.
+	"DottedGrid":           DottedGrid,           // Dotted lines.
+}
+
+// LookupGrid returns a copy of the built-in grid for name, which is case-sensitive.
+// It returns the zero Grid and false if the name is not recognized.
+func LookupGrid(name string) (Grid, bool) {
+	// Look up the preset without exposing the registry.
+	grid, ok := gridPresets[name]
+	// Return the preset value and whether it was found.
+	return grid, ok
+}
+
+// AllGrids returns a new map of built-in preset names to grid values.
+// Editing the map or its values does not change the built-in presets.
+func AllGrids() map[string]Grid {
+	// Copy the registry so callers can modify their own map.
+	return maps.Clone(gridPresets)
+}
