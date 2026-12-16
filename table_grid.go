@@ -1,14 +1,17 @@
-// Copyright (c) 2023-2026 thorsphere.
-// All Rights Reserved. Use is governed by the Functional Source License v1.1
-// (FSL-1.1-ALv2) that can be found in the LICENSE file.
+// Required Notice: Copyright (c) 2023-2026 thorsphere (https://thorsphere.com)
+//
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Use is governed by the PolyForm Noncommercial License 1.0.0 that can be
+// found in the LICENSE.md file. Any use not permitted by the license requires a separate license.
+
 package tstable
 
-// Import Go standard library package strings as well as tsfio and tserr
+// Import packages
 import (
-	"strings" // strings
+	"strings" // Import the strings package to build horizontal rules and padding.
 
-	"github.com/thorsphere/tserr" // tserr
-	"github.com/thorsphere/tsfio" // tsfio
+	"github.com/thorsphere/tserr" // Import the tserr package to construct rendering errors.
+	"github.com/thorsphere/tsfio" // Import the tsfio package to convert grid runes to printable strings.
 )
 
 // spaces returns the spaces as string for padding. It returns an empty string and an error, if any.
@@ -25,8 +28,8 @@ func (t *Table) spaces() (string, error) {
 	return strings.Repeat(" ", t.padding), nil
 }
 
-// hline returns a horizontal grid line (on top) of row with index r for table t as a string. It returns
-// an empty string and an error, if any.
+// writeHLine writes the horizontal rule at position r to b, including its trailing newline.
+// Position 0 is the top border and len(t.rows)+1 is the bottom border.
 func (t *Table) writeHLine(b *strings.Builder, r int) error {
 	// Return an error if t is nil
 	if t == nil {
@@ -44,7 +47,7 @@ func (t *Table) writeHLine(b *strings.Builder, r int) error {
 	if t.rows == nil {
 		return tserr.NilPtr()
 	}
-	// Add initial padding to the horizontal line
+	// Get the padding that precedes the horizontal rule.
 	spaces, e := t.spaces()
 	// Return an error if spaces fails
 	if e != nil {
@@ -75,8 +78,9 @@ func (t *Table) writeHLine(b *strings.Builder, r int) error {
 			// Set multiline width
 			w = t.mlwidth
 		}
-		// Add a horizontal line runes for each column of the table
+		// Write the junction that precedes this column.
 		b.WriteString(hv)
+		// Fill the width of this column and its padding with the rule glyph.
 		b.WriteString(strings.Repeat(h, t.padding+t.padding+w))
 	}
 	// Retrieve the horizontal vertical rune at the end of the horizontal line
@@ -85,16 +89,16 @@ func (t *Table) writeHLine(b *strings.Builder, r int) error {
 	if e != nil {
 		return tserr.Op(&tserr.OpArgs{Op: "hv_rune", Fn: "table", Err: e})
 	}
-	// End rune of the horizontal line
+	// Write the junction at the right edge of the rule.
 	b.WriteString(hv)
-	b.WriteString("\n")
+	// End the rule even when it contains no glyphs.
+	b.WriteByte('\n')
 	// Return nil to indicate success
 	return nil
 }
 
-// h_rune returns the horizontal grid line rune for row r. The returned rune depends on whether
-// it is the top line with r = 0, the bottom line with r = rmax or a line in between. It returns an
-// empty string and an error if r is negative or r is higher than rmax.
+// h_rune returns the printable horizontal glyph at rule position r, or an empty
+// string if the glyph is omitted. It returns an error for an invalid position or table.
 func (t *Table) h_rune(r int) (string, error) {
 	// Return an empty string and an error if t is nil
 	if t == nil {
@@ -110,7 +114,7 @@ func (t *Table) h_rune(r int) (string, error) {
 	}
 	// Maximum number of horizontal grid lines
 	rmax := len(t.rows) + 1
-	// Return an empty string and an error if r is higher tham rmax
+	// Return an empty string and an error if r is higher than rmax.
 	if r > rmax {
 		return "", tserr.Lower(&tserr.LowerArgs{Var: "row index", Actual: int64(r), HigherBound: int64(rmax)})
 	}
@@ -122,8 +126,8 @@ func (t *Table) h_rune(r int) (string, error) {
 	return tsfio.RuneToPrintable(t.grid.Hi), nil
 }
 
-// hv_rune returns the horizontal vertical grid line for row r and column c. It returns an
-// an empty string and an error if r or c are negative as well as if r or c are higher than rmax or cmax.
+// hv_rune returns the printable junction at rule position r and column boundary c,
+// or an empty string if the glyph is omitted. It returns an error for invalid indices or table state.
 func (t *Table) hv_rune(r, c int) (string, error) {
 	// Return an empty string and an error if t is nil
 	if t == nil {
@@ -195,7 +199,8 @@ func (t *Table) hv_rune(r, c int) (string, error) {
 	return tsfio.RuneToPrintable(t.grid.Hvi), nil
 }
 
-// vline returns a vertical grid line for table t as a string. It returns an empty string and an error, if any.
+// vline returns the padding followed by the printable vertical glyph at column
+// boundary c. It returns an empty string and an error for an invalid boundary or table.
 func (t *Table) vline(c int) (string, error) {
 	// Return an empty string and an error if t is nil
 	if t == nil {
@@ -209,7 +214,9 @@ func (t *Table) vline(c int) (string, error) {
 	if t.header == nil {
 		return "", tserr.NilPtr()
 	}
+	// Get the padding that precedes the vertical glyph.
 	spaces, e := t.spaces()
+	// Return an error if the padding is invalid.
 	if e != nil {
 		return "", tserr.Op(&tserr.OpArgs{Op: "spaces", Fn: "table", Err: e})
 	}
@@ -220,14 +227,11 @@ func (t *Table) vline(c int) (string, error) {
 		return "", tserr.Lower(&tserr.LowerArgs{Var: "column index", Actual: int64(c), HigherBound: int64(cmax)})
 	}
 	// Set vertical grid line
-	v_rune := t.grid.Vi
+	glyph := t.grid.Vi
 	// Update vertical grid line for the first or last column
 	if (c == 0) || (c == cmax) {
-		v_rune = t.grid.Vb
+		glyph = t.grid.Vb
 	}
-	// Return vertical grid line with padding and nil
-	var b strings.Builder
-	b.WriteString(spaces)
-	b.WriteString(tsfio.RuneToPrintable(v_rune))
-	return b.String(), nil
+	// Prefix the printable glyph with padding, even if the glyph is omitted.
+	return spaces + tsfio.RuneToPrintable(glyph), nil
 }
